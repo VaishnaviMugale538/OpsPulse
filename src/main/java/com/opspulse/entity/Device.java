@@ -35,7 +35,7 @@ private String location;
 private DeviceStatus status=DeviceStatus.OFFLINE;
 private Instant lastSeenAt;
 private Instant lastEventTimestamp;
-private Double latestTemprature;
+private Double latestTemperature;
 private Instant createdAt=Instant.now();
 }
 
