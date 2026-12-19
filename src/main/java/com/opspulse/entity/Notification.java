@@ -38,7 +38,7 @@ private String message;
 @Enumerated(EnumType.STRING)
 private NotificationStatus notificationStatus=NotificationStatus.PENDING;
 private int retryCount=0;
-private Instant cretedAt=Instant.now();
+private Instant createdAt=Instant.now();
 private Instant sentAt;
 private Instant nextRetryAt;
 @Column(columnDefinition="TEXT")

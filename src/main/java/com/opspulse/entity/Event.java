@@ -14,7 +14,7 @@ import lombok.Setter;
 import jakarta.persistence.*;
 @Entity
 @Table(name="events", indexes= {
-		@Index(name="id_event_processing",columnList="proccessingStatus"),
+		@Index(name="id_event_processing",columnList="processingStatus"),
 				@Index(name="idx_event_timeStamp", columnList="eventTimeStamp")})
 @Getter
 @Setter
