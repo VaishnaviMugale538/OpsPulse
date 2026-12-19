@@ -25,6 +25,7 @@ public class Event {
 	@Id
 	@GeneratedValue(strategy=GenerationType.IDENTITY)
 	private Long id;
+	
 	@Column(nullable=false, unique=true)
 	private String eventId;
 	@ManyToOne(fetch=FetchType.LAZY, optional=false)
@@ -45,7 +46,7 @@ public class Event {
 	private Instant processedAt;
 	@Column(columnDefinition="TEXT")
 	private String errorMessage;
-	
+	private Instant nextRetryAt;
 	
 
 }
