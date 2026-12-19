@@ -30,6 +30,14 @@ public class GlobalExceptionHandler {
                 HttpStatus.CONFLICT,
                 ex.getMessage());
     }
+    @ExceptionHandler(InvalidPayloadException.class)
+    public ResponseEntity<?> handleInvalidPayload(
+            InvalidPayloadException ex) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage());
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<?> handleValidation(

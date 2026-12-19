@@ -34,6 +34,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     List<Event> findTop100ByProcessingStatusAndRetryCountLessThanOrderByReceiveAtAsc(
             ProcessingStatus status, int retryCount);
-
+    List<Event> findTop50ByDevice_DeviceIdOrderByEventTimeStampDesc(
+            String deviceId);
     long countByProcessingStatus(ProcessingStatus status);
 }
