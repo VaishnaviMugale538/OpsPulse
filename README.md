@@ -374,6 +374,26 @@ planning, code development, debugging, and identifying failure scenarios.
 The generated implementation must be reviewed and verified through
 API testing, database inspection and end-to-end execution.
 
+
+## Application Screenshots
+
+![OpsPulse Screenshot 1](Screenshot%202026-12-20%20133826.png)
+
+![OpsPulse Screenshot 2](Screenshot%202026-12-20%20134008.png)
+
+![OpsPulse Screenshot 3](Screenshot%202026-12-20%20134044.png)
+
+![OpsPulse Screenshot 4](Screenshot%202026-12-20%20134128.png)
+
+![OpsPulse Screenshot 5](Screenshot%202026-12-20%20134202.png)
+
+![OpsPulse Screenshot 6](Screenshot%202026-12-20%20134239.png)
+
+![OpsPulse Screenshot 7](Screenshot%202026-12-20%20134333.png)
+
+![OpsPulse Screenshot 8](Screenshot%202026-12-20%20134402.png)
+
+
 ## Author
 
 Vaishnavi Mugale
