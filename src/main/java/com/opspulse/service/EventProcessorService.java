@@ -8,8 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.opspulse.entity.Event;
 import com.opspulse.enums.ProcessingStatus;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.exception.ResourceNotFoundException;
 import com.opspulse.repository.EventRepository;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +24,7 @@ public class EventProcessorService {
     private final EventRepository eventRepository;
 
     private final RuleEngineService ruleEngineService;
-
+    private final RealtimePublisher realtimePublisher;
     @Value("${opspulse.processing.max-retries:5}")
     private int maxRetries;
 
@@ -85,6 +87,14 @@ public class EventProcessorService {
         event.setNextRetryAt(null);
 
         eventRepository.save(event);
+        realtimePublisher.publish(
+
+                "/topic/events",
+
+                UpdateType.EVENT_PROCESSED,
+
+                event.getEventId()
+        );
 
         log.info("Event processed successfully: {}",
                 event.getEventId());

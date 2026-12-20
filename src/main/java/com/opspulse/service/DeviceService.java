@@ -1,3 +1,4 @@
+
 package com.opspulse.service;
 
 import java.util.List;
@@ -9,8 +10,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import com.opspulse.dto.*;
 import com.opspulse.entity.Device;
 import com.opspulse.enums.DeviceStatus;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.exception.*;
 import com.opspulse.repository.DeviceRepository;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 public class DeviceService {
 
     private final DeviceRepository deviceRepository;
+
+    private final RealtimePublisher realtimePublisher;
 
     // Register a new device
     @Transactional
@@ -45,6 +50,7 @@ public class DeviceService {
         Device savedDevice;
 
         try {
+
             savedDevice = deviceRepository.saveAndFlush(device);
 
         } catch (DataIntegrityViolationException ex) {
@@ -54,6 +60,12 @@ public class DeviceService {
         }
 
         log.info("Device registered: {}", deviceId);
+
+        // Publish real-time device registration update
+        realtimePublisher.publish(
+                "/topic/devices",
+                UpdateType.DEVICE_REGISTERED,
+                savedDevice.getDeviceId());
 
         return mapToResponse(savedDevice);
     }

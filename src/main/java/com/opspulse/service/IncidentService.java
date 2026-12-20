@@ -13,8 +13,10 @@ import com.opspulse.dto.IncidentResponse;
 import com.opspulse.dto.IncidentStatsResponse;
 import com.opspulse.entity.*;
 import com.opspulse.enums.IncidentStatus;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.exception.ResourceNotFoundException;
 import com.opspulse.repository.*;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,10 @@ public class IncidentService {
     private final IncidentRepository incidentRepository;
 
     private final DeviceRepository deviceRepository;
+
+    private final NotificationService notificationService;
+
+    private final RealtimePublisher realtimePublisher;
 
 
     // 1. Create or update incident
@@ -80,7 +86,18 @@ public class IncidentService {
                 incident.getOccuranceCount()
             );
 
-            return incidentRepository.save(incident);
+            Incident updatedIncident =
+                    incidentRepository.save(incident);
+
+            // B. Publish incident updated
+
+            realtimePublisher.publish(
+                    "/topic/incidents",
+                    UpdateType.INCIDENT_UPDATED,
+                    updatedIncident.getId().toString()
+            );
+
+            return updatedIncident;
         }
 
         // Create new incident
@@ -109,6 +126,18 @@ public class IncidentService {
 
         Incident savedIncident =
                 incidentRepository.saveAndFlush(incident);
+
+        // Queue notification
+
+        notificationService.createNotification(savedIncident);
+
+        // A. Publish incident created
+
+        realtimePublisher.publish(
+                "/topic/incidents",
+                UpdateType.INCIDENT_CREATED,
+                savedIncident.getId().toString()
+        );
 
         log.warn(
             "Incident created: {}, device: {}, rule: {}",
@@ -218,10 +247,20 @@ public class IncidentService {
 
         incident.setAcknowledgedAt(Instant.now());
 
+        Incident savedIncident =
+                incidentRepository.save(incident);
+
+        // C. Publish incident acknowledged
+
+        realtimePublisher.publish(
+                "/topic/incidents",
+                UpdateType.INCIDENT_ACKNOWLEDGED,
+                savedIncident.getId().toString()
+        );
+
         log.info("Incident acknowledged: {}", id);
 
-        return mapToResponse(
-                incidentRepository.save(incident));
+        return mapToResponse(savedIncident);
     }
 
 
@@ -250,10 +289,20 @@ public class IncidentService {
 
         incident.setActiveKey(null);
 
+        Incident savedIncident =
+                incidentRepository.save(incident);
+
+        // D. Publish incident resolved
+
+        realtimePublisher.publish(
+                "/topic/incidents",
+                UpdateType.INCIDENT_RESOLVED,
+                savedIncident.getId().toString()
+        );
+
         log.info("Incident resolved: {}", id);
 
-        return mapToResponse(
-                incidentRepository.save(incident));
+        return mapToResponse(savedIncident);
     }
 
 
@@ -294,7 +343,9 @@ public class IncidentService {
         return incidentRepository.countByStatus(
                 IncidentStatus.RESOLVED);
     }
- // 14. Get incident statistics
+
+
+    // 13. Get incident statistics
 
     @Transactional(readOnly = true)
     public IncidentStatsResponse getIncidentStats() {
@@ -319,7 +370,7 @@ public class IncidentService {
     }
 
 
-    // 13. Convert Incident entity into response DTO
+    // 14. Convert Incident entity into response DTO
 
     private IncidentResponse mapToResponse(
             Incident incident) {

@@ -1,3 +1,4 @@
+
 package com.opspulse.service;
 
 import java.time.Instant;
@@ -8,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.opspulse.entity.Event;
 import com.opspulse.enums.ProcessingStatus;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.repository.EventRepository;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Slf4j
 public class EventFailureService {
+
+    private final RealtimePublisher realtimePublisher;
 
     private final EventRepository eventRepository;
 
@@ -83,5 +88,12 @@ public class EventFailureService {
         }
 
         eventRepository.save(event);
+
+        // Publish real-time event failure update
+        realtimePublisher.publish(
+                "/topic/events",
+                UpdateType.EVENT_FAILED,
+                event.getEventId()
+        );
     }
 }

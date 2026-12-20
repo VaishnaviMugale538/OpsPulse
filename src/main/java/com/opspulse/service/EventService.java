@@ -15,11 +15,13 @@ import com.opspulse.entity.Event;
 import com.opspulse.enums.DeviceStatus;
 import com.opspulse.enums.EventType;
 import com.opspulse.enums.ProcessingStatus;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.exception.DuplicateResourceException;
 import com.opspulse.exception.InvalidPayloadException;
 import com.opspulse.exception.ResourceNotFoundException;
 import com.opspulse.repository.DeviceRepository;
 import com.opspulse.repository.EventRepository;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +38,7 @@ public class EventService {
     private final DeviceRepository deviceRepository;
 
     private final ObjectMapper objectMapper;
-
+    private final RealtimePublisher realtimePublisher;
     // Receive and store incoming events
     @Transactional
     public EventIngestionResponse ingestEvent(
@@ -112,7 +114,24 @@ public class EventService {
         updateDevice(device, request, now);
 
         deviceRepository.save(device);
+        
+        realtimePublisher.publish(
 
+                "/topic/events",
+
+                UpdateType.EVENT_RECEIVED,
+
+                savedEvent.getEventId()
+        );
+
+        realtimePublisher.publish(
+
+                "/topic/devices",
+
+                UpdateType.DEVICE_UPDATED,
+
+                device.getDeviceId()
+        );
         log.info("Event accepted: {}, device: {}, type: {}",
                 eventId,
                 deviceId,
@@ -124,59 +143,68 @@ public class EventService {
                 mapToResponse(savedEvent));
     }
 
-    // Update device status and latest readings
-    private void updateDevice(
-            Device device,
-            EventRequest request,
-            Instant receivedAt) {
 
-        // Detect device reconnection
-        if (device.getStatus() == DeviceStatus.OFFLINE) {
+ // Update device status and latest readings
+ private void updateDevice(
+         Device device,
+         EventRequest request,
+         Instant receivedAt) {
 
-            device.setConnectionCycle(
-                    device.getConnectionCycle() + 1);
+     // Detect device reconnection
+     if (device.getStatus() == DeviceStatus.OFFLINE) {
 
-            log.info("Device connected or reconnected: {}",
-                    device.getDeviceId());
-        }
+         device.setConnectionCycle(
+                 device.getConnectionCycle() + 1);
 
-        device.setStatus(DeviceStatus.ONLINE);
+         log.info("Device connected or reconnected: {}",
+                 device.getDeviceId());
 
-        device.setOfflineSince(null);
+         // Publish real-time reconnection update
+         realtimePublisher.publish(
+                 "/topic/devices",
+                 UpdateType.DEVICE_RECONNECTED,
+                 device.getDeviceId()
+         );
+     }
 
-        device.setLastSeenAt(receivedAt);
+     device.setStatus(DeviceStatus.ONLINE);
 
-        Instant eventTime = request.getTimestamp();
+     device.setOfflineSince(null);
 
-        // Update latest event timestamp
-        if (device.getLastEventTimestamp() == null
-                || eventTime.isAfter(
-                    device.getLastEventTimestamp())) {
+     device.setLastSeenAt(receivedAt);
 
-            device.setLastEventTimestamp(eventTime);
-        }
+     Instant eventTime = request.getTimestamp();
 
-        // Update only newer temperature readings
-        if (request.getEventType() == EventType.TEMPERATURE) {
+     // Update latest event timestamp
+     if (device.getLastEventTimestamp() == null
+             || eventTime.isAfter(
+                 device.getLastEventTimestamp())) {
 
-            if (device.getLastTemperatureTimestamp() == null
-                    || eventTime.isAfter(
-                        device.getLastTemperatureTimestamp())) {
+         device.setLastEventTimestamp(eventTime);
+     }
 
-                double temperature = request.getPayload()
-                        .get("temperature").asDouble();
+     // Update only newer temperature readings
+     if (request.getEventType() == EventType.TEMPERATURE) {
 
-                device.setLatestTemperature(temperature);
+         if (device.getLastTemperatureTimestamp() == null
+                 || eventTime.isAfter(
+                     device.getLastTemperatureTimestamp())) {
 
-                device.setLastTemperatureTimestamp(eventTime);
+             double temperature = request.getPayload()
+                     .get("temperature").asDouble();
 
-            } else {
+             device.setLatestTemperature(temperature);
 
-                log.info("Historical temperature event: {}",
-                        request.getEventId());
-            }
-        }
-    }
+             device.setLastTemperatureTimestamp(eventTime);
+
+         } else {
+
+             log.info("Historical temperature event: {}",
+                     request.getEventId());
+         }
+     }
+ }
+
     // Validate event payload
     private void validatePayload(EventRequest request) {
 

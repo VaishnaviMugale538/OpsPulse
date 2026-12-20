@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>OpsPulse WebSocket Test</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+
+    <style>
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: white;
+            padding: 30px;
+        }
+
+        h1 {
+            color: #60a5fa;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin-right: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        #connect {
+            background: #22c55e;
+        }
+
+        #disconnect {
+            background: #ef4444;
+            color: white;
+        }
+
+        #messages {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            height: 450px;
+            overflow-y: auto;
+        }
+
+        .message {
+            padding: 12px;
+            margin-bottom: 10px;
+            background: #334155;
+            border-left: 4px solid #60a5fa;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <h1>OpsPulse Live WebSocket Monitor</h1>
+
+    <p>
+        Connection Status:
+        <strong id="status">Disconnected</strong>
+    </p>
+
+    <button id="connect" onclick="connect()">
+        Connect
+    </button>
+
+    <button id="disconnect" onclick="disconnect()">
+        Disconnect
+    </button>
+
+    <button onclick="clearMessages()">
+        Clear Messages
+    </button>
+
+    <div id="messages"></div>
+
+    <script>
+
+        let client;
+
+        const topics = [
+            "/topic/devices",
+            "/topic/events",
+            "/topic/incidents",
+            "/topic/notifications",
+            "/topic/rules",
+            "/topic/dashboard"
+        ];
+
+        function setStatus(status, color) {
+
+            const element =
+                document.getElementById("status");
+
+            element.textContent = status;
+
+            element.style.color = color;
+        }
+
+        function connect() {
+
+            if (client && client.active) {
+                return;
+            }
+
+            setStatus("Connecting...", "orange");
+
+            const protocol =
+                location.protocol === "https:"
+                ? "wss:" : "ws:";
+
+            client = new StompJs.Client({
+
+                brokerURL:
+                    protocol + "//" +
+                    location.host + "/ws",
+
+                reconnectDelay: 5000,
+
+                heartbeatIncoming: 0,
+
+                heartbeatOutgoing: 0,
+
+                onConnect: function () {
+
+                    setStatus("Connected", "#22c55e");
+
+                    topics.forEach(function (topic) {
+
+                        client.subscribe(
+                            topic,
+                            function (message) {
+
+                                displayMessage(
+                                    topic,
+                                    message.body
+                                );
+                            }
+                        );
+                    });
+
+                    displayMessage(
+                        "SYSTEM",
+                        "Connected and subscribed to all topics"
+                    );
+
+                    refreshDashboard();
+                },
+
+                onWebSocketClose: function () {
+
+                    setStatus(
+                        "Disconnected",
+                        "#ef4444"
+                    );
+                },
+
+                onStompError: function (frame) {
+
+                    displayMessage(
+                        "ERROR",
+                        frame.headers["message"]
+                    );
+                }
+            });
+
+            client.activate();
+        }
+
+        function disconnect() {
+
+            if (client) {
+                client.deactivate();
+            }
+
+            setStatus("Disconnected", "#ef4444");
+        }
+
+        function displayMessage(topic, body) {
+
+            const container =
+                document.getElementById("messages");
+
+            const element =
+                document.createElement("div");
+
+            element.className = "message";
+
+            let content = body;
+
+            try {
+
+                content = JSON.stringify(
+                    JSON.parse(body),
+                    null,
+                    2
+                );
+
+            } catch (error) {
+                // Plain text message
+            }
+
+            element.textContent =
+                new Date().toLocaleTimeString()
+                + "\nTopic: " + topic
+                + "\n" + content;
+
+            container.prepend(element);
+
+            while (container.children.length > 100) {
+                container.lastElementChild.remove();
+            }
+        }
+
+        async function refreshDashboard() {
+
+            try {
+
+                const response = await fetch(
+                    "/api/dashboard/stats"
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        "HTTP " + response.status
+                    );
+                }
+
+                const data = await response.json();
+
+                displayMessage(
+                    "REST SYNC",
+                    JSON.stringify(data)
+                );
+
+            } catch (error) {
+
+                displayMessage(
+                    "REST ERROR",
+                    error.message
+                );
+            }
+        }
+
+        function clearMessages() {
+
+            document.getElementById(
+                "messages"
+            ).replaceChildren();
+        }
+
+    </script>
+
+</body>
+
+</html>

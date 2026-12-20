@@ -1,3 +1,4 @@
+
 package com.opspulse.service;
 
 import java.util.List;
@@ -7,8 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.opspulse.dto.*;
 import com.opspulse.entity.Rule;
+import com.opspulse.enums.UpdateType;
 import com.opspulse.exception.*;
 import com.opspulse.repository.RuleRepository;
+import com.opspulse.websocket.RealtimePublisher;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +23,11 @@ public class RuleService {
 
     private final RuleRepository ruleRepository;
 
-    // Create rule
+    private final RealtimePublisher realtimePublisher;
+
+
+    // 1. Create rule
+
     @Transactional
     public RuleResponse createRule(RuleRequest request) {
 
@@ -32,6 +39,14 @@ public class RuleService {
 
         Rule savedRule = ruleRepository.save(rule);
 
+        // Publish real-time rule created update
+
+        realtimePublisher.publish(
+                "/topic/rules",
+                UpdateType.RULE_CREATED,
+                savedRule.getId().toString()
+        );
+
         log.info("Rule created: {}, type: {}",
                 savedRule.getId(),
                 savedRule.getRuleType());
@@ -39,7 +54,9 @@ public class RuleService {
         return mapToResponse(savedRule);
     }
 
-    // Get all rules
+
+    // 2. Get all rules
+
     @Transactional(readOnly = true)
     public List<RuleResponse> getAllRules() {
 
@@ -49,14 +66,18 @@ public class RuleService {
                 .toList();
     }
 
-    // Get rule by ID
+
+    // 3. Get rule by ID
+
     @Transactional(readOnly = true)
     public RuleResponse getRule(Long id) {
 
         return mapToResponse(findRule(id));
     }
 
-    // Update rule
+
+    // 4. Update rule
+
     @Transactional
     public RuleResponse updateRule(
             Long id, RuleRequest request) {
@@ -67,12 +88,24 @@ public class RuleService {
 
         updateFields(rule, request);
 
+        Rule savedRule = ruleRepository.save(rule);
+
+        // Publish real-time rule updated
+
+        realtimePublisher.publish(
+                "/topic/rules",
+                UpdateType.RULE_UPDATED,
+                savedRule.getId().toString()
+        );
+
         log.info("Rule updated: {}", id);
 
-        return mapToResponse(ruleRepository.save(rule));
+        return mapToResponse(savedRule);
     }
 
-    // Enable or disable rule
+
+    // 5. Enable or disable rule
+
     @Transactional
     public RuleResponse updateRuleStatus(
             Long id, boolean enabled) {
@@ -81,12 +114,24 @@ public class RuleService {
 
         rule.setEnabled(enabled);
 
+        Rule savedRule = ruleRepository.save(rule);
+
+        // Publish real-time rule status updated
+
+        realtimePublisher.publish(
+                "/topic/rules",
+                UpdateType.RULE_UPDATED,
+                savedRule.getId().toString()
+        );
+
         log.info("Rule {} enabled: {}", id, enabled);
 
-        return mapToResponse(ruleRepository.save(rule));
+        return mapToResponse(savedRule);
     }
 
-    // Find rule
+
+    // 6. Find rule
+
     private Rule findRule(Long id) {
 
         return ruleRepository.findById(id)
@@ -95,7 +140,9 @@ public class RuleService {
                         "Rule not found: " + id));
     }
 
-    // Validate rule configuration
+
+    // 7. Validate rule configuration
+
     private void validateRule(RuleRequest request) {
 
         switch (request.getRuleType()) {
@@ -135,53 +182,79 @@ public class RuleService {
         }
     }
 
-    // Copy request fields into entity
+
+    // 8. Copy request fields into entity
+
     private void updateFields(
             Rule rule, RuleRequest request) {
 
         rule.setName(request.getName().trim());
+
         rule.setDescription(request.getDescription());
+
         rule.setRuleType(request.getRuleType());
 
         // Clear fields unrelated to the selected rule type
+
         rule.setThreshold(null);
+
         rule.setOffLineDurationSeconds(null);
+
         rule.setTargetEventType(null);
 
         switch (request.getRuleType()) {
 
             case TEMPERATURE_THRESHOLD:
+
                 rule.setThreshold(request.getThreshold());
+
                 break;
 
             case DEVICE_OFFLINE:
+
                 rule.setOffLineDurationSeconds(
                         request.getOfflineDurationSeconds());
+
                 break;
 
             case EVENT_TYPE:
+
                 rule.setTargetEventType(
                         request.getTargetEventType());
+
                 break;
         }
 
         rule.setOperationEmail(request.getOperatorEmail());
+
         rule.setEnabled(request.isEnabled());
     }
 
-    // Convert entity to DTO
+
+    // 9. Convert entity to DTO
+
     private RuleResponse mapToResponse(Rule rule) {
 
         return new RuleResponse(
+
                 rule.getId(),
+
                 rule.getName(),
+
                 rule.getDescription(),
+
                 rule.getRuleType(),
+
                 rule.getThreshold(),
+
                 rule.getOffLineDurationSeconds(),
+
                 rule.getTargetEventType(),
+
                 rule.getOperationEmail(),
+
                 rule.isEnabled(),
+
                 rule.getCreatedAt()
         );
     }
