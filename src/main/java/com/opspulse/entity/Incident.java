@@ -55,6 +55,8 @@ public class Incident {
     private Instant acknowledgedAt;
     private Instant resolvedAt;
     @Version
+    
     private Long version;
+    private Long offlineConnectionCycle;
 
 }

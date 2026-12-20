@@ -38,6 +38,9 @@ private Instant lastEventTimestamp;
 private Double latestTemperature;
 private Instant lastTemperatureTimestamp;
 private Instant createdAt=Instant.now();
+private Instant offlineSince;
+
+private long connectionCycle = 0;
 }
 
 

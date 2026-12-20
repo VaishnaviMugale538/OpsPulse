@@ -40,4 +40,8 @@ public interface IncidentRepository
 
     List<Incident> findByDevice_DeviceIdOrderByCreatedAtDesc(
             String deviceId);
+    boolean existsByDevice_IdAndRule_IdAndOfflineConnectionCycle(
+            Long deviceId,
+            Long ruleId,
+            Long offlineConnectionCycle);
 }

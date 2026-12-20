@@ -130,7 +130,19 @@ public class EventService {
             EventRequest request,
             Instant receivedAt) {
 
+        // Detect device reconnection
+        if (device.getStatus() == DeviceStatus.OFFLINE) {
+
+            device.setConnectionCycle(
+                    device.getConnectionCycle() + 1);
+
+            log.info("Device connected or reconnected: {}",
+                    device.getDeviceId());
+        }
+
         device.setStatus(DeviceStatus.ONLINE);
+
+        device.setOfflineSince(null);
 
         device.setLastSeenAt(receivedAt);
 
@@ -144,7 +156,7 @@ public class EventService {
             device.setLastEventTimestamp(eventTime);
         }
 
-        // Update temperature only for newer readings
+        // Update only newer temperature readings
         if (request.getEventType() == EventType.TEMPERATURE) {
 
             if (device.getLastTemperatureTimestamp() == null
@@ -165,7 +177,6 @@ public class EventService {
             }
         }
     }
-
     // Validate event payload
     private void validatePayload(EventRequest request) {
 
