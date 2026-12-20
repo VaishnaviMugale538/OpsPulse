@@ -1,12 +1,16 @@
+
 package com.opspulse.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
+import com.opspulse.dto.IncidentResponse;
+import com.opspulse.dto.IncidentStatsResponse;
 import com.opspulse.entity.*;
 import com.opspulse.enums.IncidentStatus;
 import com.opspulse.exception.ResourceNotFoundException;
@@ -24,6 +28,9 @@ public class IncidentService {
 
     private final DeviceRepository deviceRepository;
 
+
+    // 1. Create or update incident
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Incident createOrUpdateIncident(
             Device device,
@@ -31,7 +38,6 @@ public class IncidentService {
             Event event,
             String description) {
 
-        // Serialize incident creation for the same device
         Device lockedDevice = deviceRepository
                 .findByDeviceIdForUpdate(device.getDeviceId())
                 .orElseThrow(() ->
@@ -47,6 +53,7 @@ public class IncidentService {
         Instant now = Instant.now();
 
         // Update existing incident
+
         if (existingIncident.isPresent()) {
 
             Incident incident = existingIncident.get();
@@ -63,6 +70,7 @@ public class IncidentService {
                                 .getEventTimeStamp()))) {
 
                 incident.setLatestEvent(event);
+
                 incident.setDescription(description);
             }
 
@@ -76,17 +84,27 @@ public class IncidentService {
         }
 
         // Create new incident
+
         Incident incident = new Incident();
 
         incident.setDevice(lockedDevice);
+
         incident.setRule(rule);
+
         incident.setLatestEvent(event);
+
         incident.setTitle(rule.getName());
+
         incident.setDescription(description);
+
         incident.setStatus(IncidentStatus.OPEN);
+
         incident.setActiveKey(activeKey);
+
         incident.setOccuranceCount(1);
+
         incident.setCreatedAt(now);
+
         incident.setLastOccuredAt(now);
 
         Incident savedIncident =
@@ -100,5 +118,245 @@ public class IncidentService {
         );
 
         return savedIncident;
+    }
+
+
+    // 2. Get all incidents
+
+    @Transactional(readOnly = true)
+    public List<IncidentResponse> getAllIncidents() {
+
+        return incidentRepository
+                .findAllByOrderByCreatedAtDesc()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+
+    // 3. Find incident entity internally
+
+    private Incident findIncidentEntity(Long id) {
+
+        return incidentRepository.findById(id)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "Incident not found: " + id));
+    }
+
+
+    // 4. Get incident by ID
+
+    @Transactional(readOnly = true)
+    public IncidentResponse getIncident(Long id) {
+
+        return mapToResponse(findIncidentEntity(id));
+    }
+
+
+    // 5. Get incidents by status
+
+    @Transactional(readOnly = true)
+    public List<IncidentResponse> getIncidentsByStatus(
+            IncidentStatus status) {
+
+        return incidentRepository
+                .findByStatusOrderByCreatedAtDesc(status)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+
+    // 6. Get incidents belonging to a device
+
+    @Transactional(readOnly = true)
+    public List<IncidentResponse> getDeviceIncidents(
+            String deviceId) {
+
+        if (!deviceRepository.existsByDeviceId(deviceId)) {
+
+            throw new ResourceNotFoundException(
+                    "Device not found: " + deviceId);
+        }
+
+        return incidentRepository
+                .findByDevice_DeviceIdOrderByCreatedAtDesc(
+                        deviceId)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+
+    // 7. Acknowledge incident
+
+    @Transactional
+    public IncidentResponse acknowledgeIncident(Long id) {
+
+        Incident incident = incidentRepository
+                .findByIdForUpdate(id)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "Incident not found: " + id));
+
+        if (incident.getStatus() ==
+                IncidentStatus.RESOLVED) {
+
+            throw new IllegalStateException(
+                    "Resolved incident cannot be acknowledged");
+        }
+
+        if (incident.getStatus() ==
+                IncidentStatus.ACKNOWLEDEGED) {
+
+            return mapToResponse(incident);
+        }
+
+        incident.setStatus(
+                IncidentStatus.ACKNOWLEDEGED);
+
+        incident.setAcknowledgedAt(Instant.now());
+
+        log.info("Incident acknowledged: {}", id);
+
+        return mapToResponse(
+                incidentRepository.save(incident));
+    }
+
+
+    // 8. Resolve incident
+
+    @Transactional
+    public IncidentResponse resolveIncident(Long id) {
+
+        Incident incident = incidentRepository
+                .findByIdForUpdate(id)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "Incident not found: " + id));
+
+        if (incident.getStatus() ==
+                IncidentStatus.RESOLVED) {
+
+            return mapToResponse(incident);
+        }
+
+        incident.setStatus(IncidentStatus.RESOLVED);
+
+        incident.setResolvedAt(Instant.now());
+
+        // Allow future events to create a new incident
+
+        incident.setActiveKey(null);
+
+        log.info("Incident resolved: {}", id);
+
+        return mapToResponse(
+                incidentRepository.save(incident));
+    }
+
+
+    // 9. Count all incidents
+
+    @Transactional(readOnly = true)
+    public long countIncidents() {
+
+        return incidentRepository.count();
+    }
+
+
+    // 10. Count open incidents
+
+    @Transactional(readOnly = true)
+    public long countOpenIncidents() {
+
+        return incidentRepository.countByStatus(
+                IncidentStatus.OPEN);
+    }
+
+
+    // 11. Count acknowledged incidents
+
+    @Transactional(readOnly = true)
+    public long countAcknowledgedIncidents() {
+
+        return incidentRepository.countByStatus(
+                IncidentStatus.ACKNOWLEDEGED);
+    }
+
+
+    // 12. Count resolved incidents
+
+    @Transactional(readOnly = true)
+    public long countResolvedIncidents() {
+
+        return incidentRepository.countByStatus(
+                IncidentStatus.RESOLVED);
+    }
+ // 14. Get incident statistics
+
+    @Transactional(readOnly = true)
+    public IncidentStatsResponse getIncidentStats() {
+
+        long total = incidentRepository.count();
+
+        long open = incidentRepository.countByStatus(
+                IncidentStatus.OPEN);
+
+        long acknowledged = incidentRepository.countByStatus(
+                IncidentStatus.ACKNOWLEDEGED);
+
+        long resolved = incidentRepository.countByStatus(
+                IncidentStatus.RESOLVED);
+
+        return new IncidentStatsResponse(
+                total,
+                open,
+                acknowledged,
+                resolved
+        );
+    }
+
+
+    // 13. Convert Incident entity into response DTO
+
+    private IncidentResponse mapToResponse(
+            Incident incident) {
+
+        return new IncidentResponse(
+
+                incident.getId(),
+
+                incident.getDevice().getDeviceId(),
+
+                incident.getDevice().getName(),
+
+                incident.getDevice().getLocation(),
+
+                incident.getRule().getId(),
+
+                incident.getRule().getName(),
+
+                incident.getLatestEvent() != null
+                        ? incident.getLatestEvent().getEventId()
+                        : null,
+
+                incident.getTitle(),
+
+                incident.getDescription(),
+
+                incident.getStatus(),
+
+                incident.getOccuranceCount(),
+
+                incident.getCreatedAt(),
+
+                incident.getLastOccuredAt(),
+
+                incident.getAcknowledgedAt(),
+
+                incident.getResolvedAt()
+        );
     }
 }

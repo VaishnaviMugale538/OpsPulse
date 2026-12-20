@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -21,7 +22,22 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND,
                 ex.getMessage());
     }
+    @ExceptionHandler(InvalidStateException.class)
+    public ResponseEntity<?> handleInvalidState(
+            InvalidStateException ex) {
 
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ex.getMessage());
+    }
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<?> handleConcurrentUpdate(
+            ObjectOptimisticLockingFailureException ex) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Incident was modified concurrently. Please refresh and retry.");
+    }
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<?> handleDuplicate(
             DuplicateResourceException ex) {
